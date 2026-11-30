@@ -116,6 +116,11 @@ def ida(puzzle, grid, deadline):
         return max(conflict, row_table.get(rv, 0) * vertical + col_table.get(cv, 0) * horizontal)
 
     threshold = lower_bound(h0, row_key, col_key)
+    # For fixed endpoints the difference between twice the directed price
+    # and the symmetric axis price is independent of the route.
+    offset = (2 * sum(grid.tile_distance(t, i) for i, t in enumerate(root) if t)
+              - sum(distance[t][i] for i, t in enumerate(root) if t))
+    partial = grid.partial_bound(root)
 
     def dfs(blank, previous, placed, paid, g, h, rv, cv):
         nonlocal visited, best, saved, following
@@ -176,7 +181,7 @@ def ida(puzzle, grid, deadline):
             price = dfs(blank0, -1, initial_placed(root), 0, 0, h0, row_key, col_key)
             if price is not None:
                 full_score = puzzle.k * (grid.n - 1) - price
-                bound = min(root_bound, max(full_score, puzzle.k * (grid.n - 2)))
+                bound = min(root_bound, max(full_score, partial))
                 return Solution(saved, best, bound, "minimum full-goal cost proven", method, visited)
             if following is None:
                 break
@@ -185,4 +190,6 @@ def ida(puzzle, grid, deadline):
             reason = "time limit"
     except _Timeout:
         reason = "time or depth limit"
-    return Solution(saved, best, root_bound, reason, method, visited)
+    full_cost_floor = (threshold + offset + 1) // 2
+    bound = min(root_bound, max(partial, puzzle.k * (grid.n - 1) - full_cost_floor))
+    return Solution(saved, best, bound, reason, method, visited)

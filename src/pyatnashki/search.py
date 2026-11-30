@@ -1,5 +1,6 @@
 """Objective bounds, exact search and search over individual moves."""
 
+from bisect import bisect_left
 from dataclasses import dataclass
 from heapq import heappop, heappush, nlargest
 from itertools import count
@@ -43,14 +44,43 @@ class Grid:
     def tile_distance(self, tile, cell):
         return self.table[tile - 1][cell] if self.table is not None else self.distance(cell, tile - 1)
 
+    def partial_bound(self, board):
+        """At least one numbered tile must forgo its reward at a partial goal."""
+        profits = [max(0, self.k - self.tile_distance(t, i))
+                   for i, t in enumerate(board) if t]
+        return sum(profits) - min(profits, default=0)
+
+    def full_cost_bound(self, board):
+        """Directed Manhattan plus unavoidable departures from goal lines."""
+        rows = [[] for _ in range(self.rows)]
+        cols = [[] for _ in range(self.cols)]
+        extra_row = extra_col = distance = 0
+        for cell, tile in enumerate(board):
+            if not tile:
+                continue
+            r, c = self.coordinates[cell]
+            tr, tc = self.coordinates[tile - 1]
+            distance += self.tile_distance(tile, cell)
+            # Each tile outside a longest increasing subsequence must leave
+            # this line and come back before the line can be in goal order.
+            for tails, target, same, axis in ((rows[r], tc, r == tr, 0),
+                                              (cols[c], tr, c == tc, 1)):
+                if same:
+                    i = bisect_left(tails, target)
+                    if i == len(tails):
+                        tails.append(target)
+                    else:
+                        tails[i] = target
+                        extra_row += axis == 0
+                        extra_col += axis == 1
+        return (distance + extra_row * sum(self.costs[:2])
+                + extra_col * sum(self.costs[2:]))
+
     def score_bound(self, board):
-        potential = sum(max(0, self.k - self.tile_distance(tile, i))
-                        for i, tile in enumerate(board) if tile)
+        partial = self.partial_bound(board)
         if not goal_reachable(board, self):
-            # The relaxation must leave at least one numbered tile incorrect.
-            potential -= min((max(0, self.k - self.tile_distance(tile, i))
-                              for i, tile in enumerate(board) if tile), default=0)
-        return potential
+            return partial
+        return max(partial, self.k * (self.n - 1) - self.full_cost_bound(board))
 
 
 def goal_reachable(board, grid):
