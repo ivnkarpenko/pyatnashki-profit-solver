@@ -195,3 +195,47 @@ git diff --check
 - Первые шесть замеров выполнены до добавления второго варианта. По два повтора одной версии дали идентичный F на всех четырёх полях. В текущей после исправления борта версии `ffca196` три случая уступали `f9ce2f6`, хотя поиск заканчивался до лимита. Подмена только `Route.walk` методом из исторической версии дала 3 улучшения и 1 потерю.
 - Кандидат сравнивает два способа. Из 20 полей по отношению к `ffca196` лучше 9, равны 11, суммарный прирост 6562. По отношению к `f9ce2f6` четыре исходных случая дали два совпадения и два улучшения. Верхние границы на сравниваемых полях совпали. В бенчмарках 76/76 маршрутов проиграны, ошибок 0. [Метрики](experiments/hybrid-detours-2026-11-30.csv).
 - 17/17 тестов Python за 3,130 с, 15/15 сохранённых маршрутов, проверка diff успешна. Контрольная сумма F = 23 249, граница 23 323, доказано 14/15. Следующий класс для сравнения указан в [TASK-02](BACKLOG.md#task-02--проверить-регрессии-портфеля).
+
+## TEST-20261130-11 — продолжение точного поиска ref10
+
+2026-11-30, `session-211`, ветка `codex/session-handover`. Исходный снимок `59fc7d1`, macOS arm64, Python 3.14.7. Первые три запуска использовали исходное ядро из `runs/handover-bin/threshold`, SHA-256 `57ab0e99c9a9cc39c02500926d38cb3b5c3341a7d996023ac4c1e376d5d233da`. Для следующих запусков использовался исходник `ffca196`, собранный как `runs/session-211/final-threshold` в TEST-20261130-09. SHA-256 бинарника `7b986b7a2aad16c5e429c0206589567ae238b5fd703065346ef862c42b35e2c1`. Каждый запуск работал на отдельной незакоммиченной копии предыдущего снимка. Ожидалось возобновление без потери префиксов, подтверждённый рост порога либо прогресс при текущем пороге.
+
+```sh
+python3 scripts/continue_proof.py fields/ref10.txt --records runs/session-211/proof-records --exe runs/handover-bin/threshold --seconds 120 --workers 4 --slice 6
+python3 scripts/continue_proof.py fields/ref10.txt --records runs/session-211/proof-records --exe runs/handover-bin/threshold --seconds 240 --workers 4 --slice 10
+python3 scripts/continue_proof.py fields/ref10.txt --records runs/session-211/proof-followup --exe runs/handover-bin/threshold --seconds 180 --workers 6 --slice 12
+python3 scripts/continue_proof.py fields/ref10.txt --records runs/session-211/proof-bit --exe runs/session-211/final-threshold --seconds 180 --workers 6 --slice 12
+python3 scripts/records.py verify
+cp -R records runs/session-211/smoke-final
+python3 scripts/continue_proof.py fields/ref10.txt --records runs/session-211/smoke-final --exe runs/session-211/final-threshold --seconds 3 --workers 2 --slice 1
+python3 scripts/records.py verify --records runs/session-211/smoke-final --field ref10
+```
+
+Перед первым запуском скопированы исходные `records/` в `proof-records`. Перед запуском на 180 с исходным ядром сделана копия `proof-followup` из `proof-records`. Перед запуском 180 с новым ядром сделана копия `proof-bit` из `proof-followup`.
+
+| Срез | Закрыто | Разбито | Посещений всего | В очереди |
+| --- | ---: | ---: | ---: | ---: |
+| `59fc7d1` | 442 | 256 | 9 314 604 927 | 17 |
+| После 120 с | 457 | 301 | 12 040 686 832 | 88 |
+| После 240 с | 558 | 352 | 17 646 048 171 | 67 |
+| После 180 с, исходное ядро | 632 | 386 | 22 578 238 251 | 57 |
+| После 180 с, новое ядро | 703 | 417 | 28 081 874 835 | 46 |
+
+Четыре продолжения завершились штатно. Во всех сохранены F = 9615 и граница 9689. Цель закрыть порог 211 пока не достигнута. При переносе подтверждены идентификатор поля, 46 уникальных законных префиксов без взаимного вложения, происхождение каждого из прежней очереди и рост счётчиков. Прогон короткого возобновления на окончательной копии завершился штатно и оставил 56 ветвей после дополнительных разбиений. Для передачи сохранён срез на 46 префиксах. Верификация прочитала 15/15 сохранённых маршрутов, затем 1/1 на копии, ошибок 0. [Обновлённая очередь](../records/proofs/ref10/frontier.json).
+
+## TEST-20261130-12 — попытки сократить ORDER ref10
+
+2026-11-30, `session-211`, ветка `codex/session-handover`, база `59fc7d1`. macOS arm64, Python 3.14.7. Состояние маршрута в копии коллекции. Две опытные реализации в рабочих копиях. Ожидался полный ORDER с ценой ниже 285.
+
+```sh
+python3 scripts/records.py improve --records runs/session-211/route-records --field ref10 --seconds 65 --rounds 1 --workers 2 --route-exe runs/handover-bin/route_beam
+python3 scripts/edit_chain.py fields/ref10.txt --records runs/session-211/route-records --depth 4 --span 24 --width 64
+python3 scripts/edit_chain.py fields/ref10.txt --records runs/session-211/input-chain --depth 4 --span 24 --width 64
+c++ -O3 -std=c++17 runs/session-211/kick.cpp -o runs/session-211/kick
+python3 scripts/records.py improve --records runs/session-211/route-records --field ref10 --seconds 120 --rounds 1 --workers 4 --route-exe runs/session-211/kick
+```
+
+- Штатный и изменённый воркеры завершились без ошибок. Первый начал с раунда 4 и передал 5, второй передал 6. Обе серии оставили F = 9615, цену 285 и длину 230.
+- Одноразовый `edit_chain.py` перечислил 6299 возможных правок для рекорда и 6121 для маршрута из поля. Композиции с экономией не найдены, оба кандидата прошли проигрывание. Опытный `kick.cpp` возвращался к рекорду раз в 43 итерации и пытался заменить часть 12-ходового обхода квадрата. Оба опытных исходника оставлены в локальном `runs/session-211`.
+- Отдельный вызов `fuse(puzzle, orders)` под `PYTHONPATH=src python3 -` использовал текущий и исходный ORDER и три локальных лога `align*.log` предыдущей серии. После исключения повторов проиграны 19 маршрутов, обработано 1972 раскладки. Результат 9615, цена 285, длина 230.
+- Технически завершились пять проверок, целевое улучшение в 0/5. Условия нового опыта описаны в [FAIL-04](FAILED_APPROACHES.md#fail-04--локальные-правки-и-смешивание-маршрутов-ref10).
