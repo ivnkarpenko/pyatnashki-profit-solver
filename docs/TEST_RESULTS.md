@@ -1,0 +1,105 @@
+# Журнал проверок
+
+Время указано для Europe/Moscow, когда оно известно. Для новых записей укажите ID, дату, сессию, Git SHA, ветку, состояние рабочего дерева, окружение, точную команду, ожидаемый и фактический результат, число успешных и неуспешных проверок, предупреждения, метрики, сравнение, причину и дальнейшее действие. Пропущенные проверки отмечайте явно. Для серий допускается одна запись с отдельными строками на каждый прогон.
+
+## TEST-20261130-01 — аудит до переноса
+
+**30.11 · handover-20261130 · `main@f9ce2f6`, с незакоммиченными файлами.** macOS 27.2.1 arm64, Python 3.14.7, Node 24.22.3, Apple clang 21.0.0. Это же окружение использовали в TEST-02, 04 и 05, если отдельно не указано иное.
+
+| Команда | Ожидание | Факт |
+| --- | --- | --- |
+| `python3 -m unittest discover -s tests -v` | Python и доступные тесты Node проходят | 15 прошли, 0 ошибок, 0 пропусков, 1,491 с |
+| `python3 scripts/records.py verify` | 15 легальных маршрутов, F не выше сохранённых границ | 15 прошли, 0 ошибок. Сумма F 23 249, верх 23 324 до переноса более свежей очереди |
+| `git diff --check` | Нет замечаний в отслеживаемых локальных патчах | Успех. В индексированных исходных файлах позже выявлены CRLF и пустая строка исторической заметки, см. TEST-06 |
+
+Сохранённые маршруты уцелели. Локальная ссылка на общий репозиторий отставала. Первая проверка `git ls-remote --exit-code origin refs/heads/main` завершилась ошибкой DNS внутри песочницы. Повтор с разрешением на сеть показал `68c071c`. Последующая сверка выполнена на отдельной копии.
+
+## TEST-20261130-02 — CLI и C/C++
+
+**30.11 · handover-20261130 · `codex/session-handover@68c071c`, с локальными улучшениями до `1bd5e1f`.** Сборка в `runs/handover-bin`.
+
+| Команда | Ожидание | Факт |
+| --- | --- | --- |
+| `cc -O3 scripts/native/threshold.c -o runs/handover-bin/threshold` | Сборка ядра C | Успех, видимых предупреждений нет |
+| `python3 scripts/test_native_threshold.py runs/handover-bin/threshold` | Результаты ядра совпадают с независимым Дейкстрой | 96 совпали, 0 ошибок |
+| `c++ -std=c++17 -O3 -Wall -Wextra -pedantic scripts/native/route_beam.cpp -o runs/handover-bin/route_beam` | Сборка C++ | Успех, предупреждений нет |
+| `python3 solver.py records/ref10.txt --improve --seconds 0 --polish-seconds 2 --workers 2 --route-exe runs/handover-bin/route_beam -o runs/handover-bin/native-smoke.txt` и `python3 solver.py runs/handover-bin/native-smoke.txt` | Маршрут допустим, F ≥ 9615 | 1 прошёл, F 9615, P 99, цена 285, 230 ходов |
+| `python3 solver.py examples/puzzle.txt -o runs/handover-bin/example.txt` и `python3 solver.py runs/handover-bin/example.txt` | F 56 после поиска и проверки | 1 прошёл, F 56, P 5, цена 4 |
+| `python3 scripts/records.py verify` | После переноса сохраняются 15 маршрутов и новый потолок | 15 прошли, сумма F 23 249, верх 23 323, закрыто 14 |
+
+Тест C подтверждает согласие на малых полях. Короткий запуск C++ проверяет интеграцию и сохранение исходного балла. Доказательство точного максимума из короткого запуска не следует.
+
+## TEST-20261130-03 — перенос поиска
+
+**30.11 · локальная серия поиска, затем handover-20261130.** При исходном прогоне `main@f9ce2f6` с правками, запись перенесена в `1bd5e1f`. Окружение Mac arm64, ядро `threshold.c` из `f9ce2f6` и Apple clang.
+
+- В исходных двусторонних проверках выполнялись `python3 scripts/native_proof.py fields/50.txt runs/proof50 --exe /tmp/puzzle-comparison.ZHoq0O/threshold --seconds 360` и `python3 scripts/native_proof.py fields/ref10.txt runs/proof10 --exe /tmp/puzzle-comparison.ZHoq0O/threshold --seconds 330`. Ожидалось сузить границы. Оба запуска завершились с сохранением логов. Для `50` оба направления доказали нижнюю границу 99, для `ref10` оба достигли 210 и остановились по бюджету. [Логи 50](../records/proofs/50/) · [Логи ref10](../records/proofs/ref10/).
+- Продолжение в копии из предыдущего порога выполнялось командой `python3 scripts/continue_proof.py fields/ref10.txt --records runs/proof-next --exe /tmp/puzzle-comparison.ZHoq0O/threshold --seconds 220 --workers 4 --slice 10`. Ожидалось безопасно перенести работу через ограничение времени. Исчерпан 210. На 211 остались 17 префиксов. Все префиксы легальны в исходном поле, хеш совпал, цена полного маршрута 285. Ошибок в сохранённом снимке нет. [Снимок](../records/proofs/ref10/frontier.json).
+- Один более ранний запуск завершился `FileNotFoundError`, когда `fields/` временно оказался пустым. Исходные файлы восстановлены владельцем. Сверка с опубликованным срезом подтверждает исходные раскладки и начальные маршруты. [TEST-04](#test-20261130-04--чистый-клон).
+- Ранее параллельная серия `python3 scripts/records.py improve --field ref10 --seconds 45 --rounds 4 --workers 4 --route-exe /tmp/puzzle-comparison.ZHoq0O/align` подняла F с 9609 до 9615 и сохранила следующий раунд 4. Ожидалось не потерять достигнутый балл. 4 раунда завершились, 1 дал новый рекорд, остальные сохранили его. Отдельные прогоны с окнами и коридорами приведены в [FAIL-02](FAILED_APPROACHES.md#fail-02--повторы-окон-и-коридоров-от-маршрута-на-9600). Полные временные логи этой эвристической серии не заархивированы в общем хранилище.
+
+Повтор полного перебора 210 в этой сессии не выполнялся. Продолжение из сохранённого порога проверено в TEST-04.
+
+## TEST-20261130-04 — чистый клон
+
+**30.11 · handover-20261130 · `codex/session-handover@1bd5e1f`, дерево чистое.** Временный клон из локальной ветки. Сборка в `runs/bin`, отдельные копии `records/` в `runs/test-proof` и `runs/test-improve`.
+
+| Команда | Ожидание и фактический результат |
+| --- | --- |
+| `python3 -m unittest discover -s tests -v` | Ожидалось 15 проходов. Факт 15 прошли, 0 ошибок, 0 пропусков, 1,675 с. В наборе проверены 5760 малых перестановок и 100 полей с известной ценой |
+| `python3 scripts/records.py verify` | Ожидался тот же набор и оценки. Факт 15 прошли, 0 ошибок, F 23 249, верх 23 323 |
+| `python3 solver.py examples/puzzle.txt -o runs/example.txt` и `python3 solver.py runs/example.txt` | Ожидался и получен F 56. Ошибок нет |
+| `cc -O3 scripts/native/threshold.c -o runs/bin/threshold` и `python3 scripts/test_native_threshold.py runs/bin/threshold` | Ожидалась сборка и совпадение с Дейкстрой. Факт 96 совпадений, 0 ошибок |
+| `python3 scripts/continue_proof.py fields/ref10.txt --records runs/test-proof --exe runs/bin/threshold --seconds 1 --workers 2 --slice 1` и `python3 scripts/records.py verify --records runs/test-proof --field ref10` | Ожидалось продолжение от 211. Факт 211 сохранился, очередь на копии обновилась с 17 до 25 после разбиения, F 9615 и верх 9689. 1 прошёл, 0 ошибок |
+| `c++ -std=c++17 -O3 -Wall -Wextra -pedantic scripts/native/route_beam.cpp -o runs/bin/route_beam`, затем `python3 scripts/records.py improve --records runs/test-improve --field ref10 --seconds 3 --rounds 1 --workers 2 --route-exe runs/bin/route_beam` и `python3 scripts/records.py verify --records runs/test-improve --field ref10` | Ожидались легальный маршрут и переход от раунда 4 к 5. Факт раунд 5, F 9615, верх 9689. 1 прошёл, 0 ошибок |
+
+Дополнительно в клоне запущена сверка исходных файлов и CSV приведённым ниже скриптом. Все 15 полей и 30 маршрутов совпали с опубликованной таблицей. Итоги `original` 18 547 и `solutions` 23 234. Первая ручная сверка упала на неверной константе 14 651 для `original`. Ошибка была в ожидании. В повторе баллы проверены по каждой строке опубликованного CSV.
+
+```sh
+PYTHONPATH=src python3 - <<'PY'
+import csv
+from pathlib import Path
+from pyatnashki.problem import parse, replay
+from pyatnashki.checkpoint import identity
+base = Path('benchmarks/reference')
+with (base/'comparison.csv').open(encoding='utf-8-sig', newline='') as stream:
+    expected = {r['case']: r for r in csv.DictReader(stream)}
+totals = {'original': 0, 'solutions': 0}
+files = sorted(Path('fields').glob('*.txt'))
+assert len(files) == 15 and {f.stem for f in files} == set(expected)
+for f in files:
+    p = parse(f.read_bytes())
+    q = parse((base/'inputs'/f.name).read_bytes())
+    assert q.order is None and identity(p) == identity(q)
+    for name, column in [('original','given_F'), ('solutions','fused_F')]:
+        variant = parse((base/name/f.name).read_bytes())
+        assert identity(variant) == identity(p)
+        assert variant.order is not None
+        result = replay(variant, variant.order)
+        assert result.score == int(expected[f.stem][column])
+        totals[name] += result.score
+        if name == 'solutions':
+            assert variant.order == p.order
+print(len(files), totals)
+PY
+```
+
+Windows и Python 3.11 отдельно не запускались. Пересборка RAR-отчётов пропущена, поскольку `rar` отсутствовал. Повторная проверка опубликованных ORDER выполнена напрямую из сохранённых `original/`.
+
+## TEST-20261130-05 — сравнительный прогон
+
+**30.11 · локальная серия поиска и handover-20261130.** macOS 27.2.1 arm64, Python 3.14.7, один процесс поиска на поле, бюджет 1 с, seeds 211, 307, 401, 503. По хешам совпали все 92 входа. Ожидались допустимые маршруты и улучшение F без крупных регрессий.
+
+| Версия и состояние | Команда | Результат |
+| --- | --- | --- |
+| `f9ce2f6`, чистый экспорт | `python3 /tmp/puzzle-comparison.ZHoq0O/scripts/benchmark.py --split holdout --seeds 211 307 401 503 --seconds 1 --methods hybrid --out runs/comparison-old` | 92 проверено, 0 ошибок, 27 доказано, сумма 6 508 566 |
+| `main@f9ce2f6`, промежуточные незакоммиченные правки, хеш кода `19c1e9a9f55ff104250c32d0e6fa78c9f2da7b7a6bbb238a4bb48b7806a96f31` | `python3 scripts/benchmark.py --split holdout --seeds 211 307 401 503 --seconds 1 --methods hybrid --out runs/comparison-new` | 92 проверено, 0 ошибок, 24 доказано, сумма 5 283 493. Ожидание по F не выполнено |
+| `codex/session-handover@68c071c` с кодом, сохранённым в `1bd5e1f` | `python3 scripts/benchmark.py --split holdout --seeds 211 307 401 503 --seconds 1 --methods hybrid --out runs/handover-verified` | 92 проверено, 0 ошибок, 26 доказано, сумма 6 580 133. Относительно базы 52 лучше, 32 равны, 8 хуже |
+
+Сырые файлы локальны в указанных `runs/`. В Git сохранены хеш каждого входа, F и границы трёх прогонов. Для набора повторите команду из корня нужной версии и укажите новый выходной каталог. Нагрузка при запусках различалась. Открытые регрессии и основание для повторного сравнения приведены в [TASK-02](BACKLOG.md#task-02--проверить-регрессии-портфеля). [CSV](experiments/holdout-2026-11-30.csv).
+
+## TEST-20261130-06 — проверка передачи
+
+**30.11 · handover-20261130.** Метаданные Git и документация проверены отдельно от алгоритма. При первом `git diff --cached --check` исторические CRLF отмечались как пробелы, обнаружена завершающая пустая строка старой заметки. Атрибуты сохранили исходные байты входов и доказательных логов. Историческая заметка дополнена ссылкой на действующую инструкцию. Повторная проверка индекса при сохранении `1bd5e1f` прошла.
+
+После обновления ссылок в исторической справке локальная проверка Markdown прошла для 17 файлов и 158 ссылок, включая якоря. Проверялись пути и заголовки внутри репозитория. Ошибок 0. Отсутствие общей публикации проверяется по Git отдельно при передаче.
