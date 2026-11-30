@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from pyatnashki.axis_proof import projection_bound
 from pyatnashki.fusion import fuse
 from pyatnashki.ida import ida
+from pyatnashki.macros import construct
 from pyatnashki.polish import polish
 from pyatnashki.problem import Puzzle, replay
 from pyatnashki.search import Grid
@@ -16,6 +17,15 @@ from test_solver import exhaustive
 
 
 class StageTwo(unittest.TestCase):
+    def test_construct_recovers_blocked_border_on_large_board(self):
+        board = list(range(110))
+        Random(9).shuffle(board)
+        p = Puzzle(10, 11, tuple(board), 1, (0, 0, 0, 0))
+        found = construct(p, Grid(p), perf_counter() + 5)
+        checked = replay(p, found.order)
+        self.assertEqual(checked.board, (*range(1, 110), 0))
+        self.assertEqual((checked.score, found.upper_bound), (109, 109))
+
     def test_fusion_finds_edge_absent_from_both_routes(self):
         p = Puzzle(2, 2, (0, 1, 3, 2))
         short = ((1, 2),)

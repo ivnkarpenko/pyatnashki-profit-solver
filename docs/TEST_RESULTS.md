@@ -105,3 +105,22 @@ Windows и Python 3.11 отдельно не запускались. Перес�
 После обновления ссылок в исторической справке локальная проверка Markdown прошла для 17 файлов и 158 ссылок, включая якоря. Проверялись пути и заголовки внутри репозитория. Ошибок 0. Отсутствие общей публикации проверяется по Git отдельно при передаче.
 
 Ветка с документацией проверена на `f3e4e80` в отдельном клоне из `git bundle create runs/handover.bundle codex/session-handover`. Команды `git bundle verify runs/handover.bundle` и `git clone -b codex/session-handover runs/handover.bundle /private/tmp/pyatnashki-handover-bundle` подтвердили полную историю и правильный SHA. В чистом клоне повторены `python3 -m unittest discover -s tests -v` и `python3 scripts/records.py verify`. Получены 15/15 тестов и 15/15 маршрутов, ошибок и пропусков нет, результат совпадает с TEST-04. Проверка сохранности исходных правок подтвердила совпадение исходного патча кода и файлов из первоначального списка. Изменились только историческая справка, рекорд `ref10` и его очередь. Первый вариант сравнения файлов прервался на служебной записи `._388.txt` в архиве macOS. Повтор с исходным списком Git прошёл для всех 60 ранее неотслеживаемых файлов. Изменения после `f3e4e80` относятся к документации.
+
+## TEST-20261130-07 — восстановление после тупика на борту
+
+2026-11-30, `session-211`, ветка `codex/session-handover`, база `59fc7d1`. macOS arm64, Python 3.14.7, один процесс решателя, 1 с на поле. Варианты с правками запускались из рабочего дерева. Вторая базовая серия запущена на исходниках из `git archive 59fc7d1 src scripts solver.py`, извлечённых в `runs/session-211/baseline`. Ожидались законные ORDER, два улучшения и отсутствие новых потерь F на этих полях.
+
+```sh
+python3 scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 19 --seconds 1 --methods hybrid --out runs/session-211/free-before
+python3 scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 19 --seconds 1 --methods hybrid --out runs/session-211/free-after
+python3 scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 19 --seconds 1 --methods hybrid --out runs/session-211/free-pair
+python3 runs/session-211/baseline/scripts/benchmark.py --split holdout --seeds 73 137 617 1009 --cases 19 --seconds 1 --methods hybrid --out runs/session-211/free-base-holdout
+python3 scripts/benchmark.py --split holdout --seeds 73 137 617 1009 --cases 19 --seconds 1 --methods hybrid --out runs/session-211/free-pair-holdout
+python3 -m unittest discover -s tests -v
+python3 scripts/records.py verify
+git diff --check
+```
+
+- `free-before` — исходник. `free-after` — пробный лимит поиска одной фишки по числу свободных клеток, результат совпал с базой на 4/4. `free-pair` — итоговый поиск пары, прирост на двух полях, совпадение на двух.
+- На свежих seed верхняя граница достигнута в 4/4 случаях обеими версиями. Для пяти серий 20/20 маршрутов прошли проигрывание. Ошибок 0. Прирост на проблемных полях составил 3360 и 3040 при совпадающем верхнем пределе. [Метрики и хеши входов](experiments/construct-free-2026-11-30.csv).
+- 16/16 тестов Python за 2,456 с, 15/15 сохранённых маршрутов, проверка diff успешна. Контрольная сумма F = 23 249, верхняя граница суммы 23 323, доказано 14/15. Для платных полей проверка намечена в [TASK-04](BACKLOG.md#task-04--сравнить-восстановление-борта-на-платных-полях).

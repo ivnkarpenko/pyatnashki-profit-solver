@@ -310,11 +310,9 @@ def construct(puzzle, grid, deadline, *, axis=False, protect=0, upper_bound=None
         route.undo(checkpoint)
         stage1 = index(r + 2, width - 2, row_axis)
         stage2 = index(r + 2, width - 1, row_axis)
-        if not route.put(tile1, stage1, locked, remember=True):
-            return False
-        if not route.put(tile2, stage2, locked | {stage1}, remember=True):
-            return False
-        if route.position[0] not in strip:
+        staged = (route.put(tile1, stage1, locked, remember=True)
+                  and route.put(tile2, stage2, locked | {stage1}, remember=True))
+        if staged and route.position[0] not in strip:
             blank = route.position[0]
             entries = sorted(strip - {stage1, stage2}, key=lambda c: grid.taxicab(blank, c))
             for entry in entries:
@@ -323,8 +321,14 @@ def construct(puzzle, grid, deadline, *, axis=False, protect=0, upper_bound=None
                     for source in trail:
                         route.step(source)
                     break
-        if not route.projected((tile1, tile2), (goal1, goal2), strip, remember=True):
-            return False
+        if not (staged and route.projected((tile1, tile2), (goal1, goal2), strip, remember=True)):
+            # Either staging order can trap the blank in a dead end. With at most
+            # 28 free cells the entire (blank, tile1, tile2) space fits the cap.
+            if grid.n - len(locked) > 28:
+                return False
+            remaining = set(range(grid.n)) - locked
+            if not route.projected((tile1, tile2), (goal1, goal2), remaining, remember=True):
+                return False
         locked.update((goal1, goal2))
         return True
 
