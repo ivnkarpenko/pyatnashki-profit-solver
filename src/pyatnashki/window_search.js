@@ -3,6 +3,7 @@
 "use strict";
 const fs = require("node:fs");
 const { performance } = require("node:perf_hooks");
+const { rewrite } = require("./permutation_search.js");
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const { rows, cols, board, costs, seconds, seed } = input;
 const n = rows * cols;
@@ -83,6 +84,22 @@ const cost = route => route.reduce((v,d) => v + costs[d], 0);
 price = cost(best);
 while (route.length >= 4 && performance.now() < deadline) {
     const {states, charges} = snapshots(route);
+    if (route.length >= 16 && (rounds + seed) % 3 === 0) {
+        const next = rewrite(states, charges, route, edges, costs, random,
+                             Math.min(deadline, performance.now()+800), 4 + rounds % 5, 2);
+        if (next && next.length <= 2048 && cost(next) <= cost(route)) {
+            const final = snapshots(next).states.at(-1);
+            if (!final.every((tile,i) => tile === states.at(-1)[i]))
+                throw Error("Permutation rewrite changed endpoint");
+            route = next;
+            const paid = cost(route);
+            if (paid < price || (paid === price && route.length < best.length)) {
+                best = route.slice(); price = paid;
+            }
+        }
+        rounds++;
+        continue;
+    }
     const candidates = [];
     const lengths = [8, 12, 16, 20, 24, 28, 32, 40, 48, 60, 72, 90, route.length];
     for (let i = 0; i < route.length; i++) {

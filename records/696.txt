@@ -1,0 +1,16 @@
+DATA
+SIZE 3 4
+1 2 3 4
+5 6 7 8
+9 10 11 =
+/
+SCORE
+100 /
+COST
+1 1 1 1 /
+ORDER
+/
+-- F = 1100, P = 11, cost = 0, moves = 0
+-- OPTIMALITY PROVEN
+-- UPPER_BOUND 1100
+-- NEXT_ATTEMPT 0

@@ -45,12 +45,40 @@ class Grid:
         return self.table[tile - 1][cell] if self.table is not None else self.distance(cell, tile - 1)
 
     def partial_bound(self, board):
-        """At least one numbered tile must forgo its reward at a partial goal."""
-        profits = [max(0, self.k - self.tile_distance(t, i))
-                   for i, t in enumerate(board) if t]
-        return sum(profits) - min(profits, default=0)
+        """Bound finishes with one missing reward separately from all other finishes."""
+        return self._partial_bound(board, goal_reachable(board, self))
 
-    def full_cost_bound(self, board):
+    def _partial_bound(self, board, reachable):
+        # With exactly one misplaced tile the endpoint is uniquely determined
+        # by its label: swap that tile with the blank in the canonical goal.
+        distance = potential = 0
+        smallest = second = self.k
+        last = self.n - 1
+        line = min(self.rows, self.cols) == 1
+        best_delta = None
+        for cell, tile in enumerate(board):
+            if not tile:
+                continue
+            d = self.tile_distance(tile, cell)
+            distance += d
+            gain = max(0, self.k - d)
+            potential += gain
+            if gain < smallest:
+                smallest, second = gain, smallest
+            elif gain < second:
+                second = gain
+            if line or bool(self.taxicab(tile - 1, last) % 2) == reachable:
+                delta = self.distance(cell, last) - d
+                if best_delta is None or delta < best_delta:
+                    best_delta = delta
+        # Ignoring all travel by two unplaced tiles costs at least the two
+        # smallest nonnegative individual contributions to this relaxation.
+        partial = max(0, potential - smallest - second)
+        if best_delta is not None:
+            partial = max(partial, self.k * (self.n - 2) - distance - best_delta)
+        return partial
+
+    def full_cost_bound(self, board, *, displaced=None):
         """Directed Manhattan plus unavoidable departures from goal lines."""
         rows = [[] for _ in range(self.rows)]
         cols = [[] for _ in range(self.cols)]
@@ -59,8 +87,9 @@ class Grid:
             if not tile:
                 continue
             r, c = self.coordinates[cell]
-            tr, tc = self.coordinates[tile - 1]
-            distance += self.tile_distance(tile, cell)
+            target = self.n - 1 if tile == displaced else tile - 1
+            tr, tc = self.coordinates[target]
+            distance += self.distance(cell, target) if tile == displaced else self.tile_distance(tile, cell)
             # Each tile outside a longest increasing subsequence must leave
             # this line and come back before the line can be in goal order.
             for tails, target, same, axis in ((rows[r], tc, r == tr, 0),
@@ -76,9 +105,30 @@ class Grid:
         return (distance + extra_row * sum(self.costs[:2])
                 + extra_col * sum(self.costs[2:]))
 
+    def partial_bound_with_floor(self, board, full_floor):
+        """For proof runs, check each possible one-missing-tile endpoint."""
+        if self.n < 3 or min(self.rows, self.cols) == 1:
+            return self.partial_bound(board)
+        profits = sorted(max(0, self.k-self.tile_distance(t, i))
+                         for i, t in enumerate(board) if t)
+        best = sum(profits[2:])
+        reachable = goal_reachable(board, self)
+        last = self.n-1
+        for tile in range(1, self.n):
+            goal = tile-1
+            if bool(self.taxicab(goal,last) % 2) != reachable:
+                continue
+            cost = self.full_cost_bound(board, displaced=tile)
+            if last in self.direction[goal]:
+                # This endpoint can be completed in exactly one more move.
+                cost = max(cost, full_floor-self.costs[self.direction[goal][last]])
+            best = max(best, self.k*(self.n-2)-cost)
+        return best
+
     def score_bound(self, board):
-        partial = self.partial_bound(board)
-        if not goal_reachable(board, self):
+        reachable = goal_reachable(board, self)
+        partial = self._partial_bound(board, reachable)
+        if not reachable:
             return partial
         return max(partial, self.k * (self.n - 1) - self.full_cost_bound(board))
 

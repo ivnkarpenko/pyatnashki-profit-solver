@@ -9,7 +9,7 @@ import subprocess
 from .problem import DELTA, replay
 
 
-def polish(puzzle, order, *, seconds=5, workers=1):
+def polish(puzzle, order, *, seconds=5, workers=1, seed=0):
     if not math.isfinite(seconds) or seconds < 0 or not 1 <= workers <= 32:
         raise ValueError("polish requires finite seconds >= 0 and 1..32 workers")
     order = tuple(order)
@@ -57,4 +57,4 @@ def polish(puzzle, order, *, seconds=5, workers=1):
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return min([(original.cost, len(order), order),
-                    *pool.map(attempt, range(1, workers + 1))])[2]
+                    *pool.map(attempt, (1 + (seed * 97 + i) % (2**31) for i in range(workers)))])[2]

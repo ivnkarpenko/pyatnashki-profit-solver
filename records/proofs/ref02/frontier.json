@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "puzzle": "ad165958709e2c750cfe0434566ae902948dfa4fa5d3c4926afab8d705d064dc",
+  "floor": 18,
+  "pending": [
+    ""
+  ],
+  "nodes": 408,
+  "closed": 10,
+  "splits": 0
+}

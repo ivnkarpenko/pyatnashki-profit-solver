@@ -1,0 +1,64 @@
+DATA
+SIZE 2 8
+12 1 3 10 9 13 5 6
+11 4 2 = 14 15 8 7
+/
+SCORE
+100 /
+COST
+1 1 1 1 /
+ORDER
+10 D
+9 L
+13 L
+5 L
+6 L
+7 U
+8 R
+15 R
+14 R
+10 R
+9 D
+3 R
+2 U
+4 R
+1 D
+2 L
+4 U
+9 L
+3 D
+4 R
+2 R
+12 R
+11 U
+1 L
+9 L
+2 D
+12 R
+11 R
+1 U
+9 L
+2 L
+3 L
+10 L
+13 D
+4 R
+12 R
+3 U
+10 L
+12 D
+3 R
+11 R
+2 U
+10 L
+11 D
+3 L
+4 L
+5 L
+6 L
+7 L
+8 U
+/
+-- F = 1450, P = 15, cost = 50, moves = 50
+-- OPTIMALITY PROVEN
+-- UPPER_BOUND 1450

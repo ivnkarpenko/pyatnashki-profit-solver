@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 result.txt
 runs/
+.DS_Store
+*.lock

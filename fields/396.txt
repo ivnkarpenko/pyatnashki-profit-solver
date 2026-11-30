@@ -1,0 +1,15 @@
+DATA
+SIZE 2 3
+1 2 3
+4 = 5
+/
+SCORE
+100 /
+COST
+1 1 1 1 /
+ORDER
+5 L
+/
+-- F = 499, P = 5, cost = 1, moves = 1
+-- OPTIMALITY PROVEN
+-- UPPER_BOUND 499

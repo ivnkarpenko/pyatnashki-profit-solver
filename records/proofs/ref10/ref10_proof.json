@@ -1,0 +1,28 @@
+{
+  "input_sha256": "61e6e8807548bc0b76ddb975da9156a420a3117a04fdfdad645a98d8f920b4c6",
+  "source_sha256": "e3f3989142c4934f50cb8ed61e9d7d3b645b3515f733aba6c77c4f49662da537",
+  "exe_sha256": "57ab0e99c9a9cc39c02500926d38cb3b5c3341a7d996023ac4c1e376d5d233da",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "seconds": 330,
+  "runs": [
+    {
+      "reverse": false,
+      "full_cost_floor": 210,
+      "nodes": 3346333696,
+      "log": "ref10_front.log",
+      "request_sha256": "c2acbb3796bcad355a413c2cb00aad05ee7d353195bc8a411b1ac6b13e63b303",
+      "log_sha256": "188354c59da494a352df3dfb6c765e92f926a881d6db89f11e9974ba48439aa7"
+    },
+    {
+      "reverse": true,
+      "full_cost_floor": 210,
+      "nodes": 3297640448,
+      "log": "ref10_back.log",
+      "request_sha256": "016818c4b403367347d929db364d887080e2e75493c50fd253a3a23f696289a1",
+      "log_sha256": "d7c43c9ad0a4ee98a67a95e1164297693ddcb1350c242dc83243d33ee8fe6cab"
+    }
+  ],
+  "partial_bound": 9624,
+  "full_cost_floor": 210,
+  "upper_bound": 9690
+}

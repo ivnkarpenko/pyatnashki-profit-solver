@@ -1,0 +1,29 @@
+DATA
+SIZE 3 3
+5 6 1
+4 = 3
+7 2 8
+/
+SCORE
+100 /
+COST
+1 1 1 1 /
+ORDER
+6 D
+1 L
+3 U
+6 R
+2 U
+7 R
+4 D
+5 D
+1 L
+2 U
+5 R
+4 U
+7 L
+8 L
+/
+-- F = 786, P = 8, cost = 14, moves = 14
+-- OPTIMALITY PROVEN
+-- UPPER_BOUND 786

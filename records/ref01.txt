@@ -1,0 +1,21 @@
+DATA
+SIZE 2 2
+= 3
+2 1
+/
+SCORE
+100 /
+COST
+1 1 1 1 /
+ORDER
+3 L
+1 U
+2 R
+3 D
+1 L
+2 U
+/
+-- F = 294, P = 3, cost = 6, moves = 6
+-- OPTIMALITY PROVEN
+-- UPPER_BOUND 294
+-- NEXT_ATTEMPT 0

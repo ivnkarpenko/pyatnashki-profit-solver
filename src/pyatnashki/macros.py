@@ -12,10 +12,11 @@ class OutOfTime(Exception):
 
 
 class Route:
-    def __init__(self, puzzle, grid, deadline, *, protect=0):
+    def __init__(self, puzzle, grid, deadline, *, protect=0, guided=0):
         self.grid = grid
         self.deadline = deadline
         self.protect = protect
+        self.guided = guided
         self.board = list(puzzle.board)
         self.position = [0] * grid.n
         for cell, tile in enumerate(self.board):
@@ -92,6 +93,20 @@ class Route:
         grid = self.grid
         direct = [trail for axis in (True, False)
                   if (trail := self.straight(start, end, forbidden, axis)) is not None]
+        if blank and not direct:
+            # Most pushes along a line require walking around the tile.
+            # Try both sides before invoking a grid-wide shortest-path search.
+            r, c = grid.coordinates[start]
+            rr, cc = grid.coordinates[end]
+            if r == rr or c == cc:
+                for side, _ in grid.edges[start]:
+                    sr, sc = grid.coordinates[side]
+                    if (r == rr) != (sr != r) or side in forbidden:
+                        continue
+                    end_side = end + side - start
+                    middle = self.straight(side, end_side, forbidden, True)
+                    if middle is not None:
+                        direct.append([side, *middle, end])
         if direct:
             if not blank or not self.protect:
                 return direct[0]
@@ -178,6 +193,8 @@ class Route:
         self.check()
         self.operations += 1
         checkpoint = len(self.moves)
+        if self.guided:
+            self.advance(tile, target, locked, remember)
         tile_path = self.walk(self.position[tile], target, locked, blank=False)
         if tile_path is not None:
             for next_cell in tile_path:
@@ -205,10 +222,45 @@ class Route:
         return self.projected((tile,), (target,), set(range(grid.n)) - locked,
                               remember=remember)
 
+    def advance(self, tile, target, locked, remember):
+        """Choose the push direction using the actual approach of the blank."""
+        grid = self.grid
+        while (cell := self.position[tile]) != target:
+            self.check()
+            hole = self.position[0]
+            remaining = grid.taxicab(cell, target)
+            choice = None
+            locked.add(cell)
+            try:
+                for nxt, push in grid.edges[cell]:
+                    if nxt in locked or grid.taxicab(nxt, target) >= remaining:
+                        continue
+                    trail = self.walk(hole, nxt, locked, blank=True)
+                    if trail is None:
+                        continue
+                    price = grid.costs[push ^ 1]
+                    damage = 0
+                    blank = hole
+                    for source in trail:
+                        moved = self.board[source]
+                        price += grid.costs[grid.direction[blank][source]]
+                        damage += grid.taxicab(blank, moved - 1) - grid.taxicab(source, moved - 1)
+                        blank = source
+                    rank = (price + len(trail) + self.guided * damage, len(trail), nxt)
+                    if choice is None or rank < choice[0]:
+                        choice = rank, trail
+            finally:
+                locked.remove(cell)
+            if choice is None:
+                return
+            for source in choice[1]:
+                self.step(source, remember=remember)
+            self.step(cell, remember=remember)
 
-def construct(puzzle, grid, deadline, *, axis=False, protect=0, upper_bound=None):
+
+def construct(puzzle, grid, deadline, *, axis=False, protect=0, upper_bound=None, guided=0):
     """Fix one border at a time and plan the last pair in a 2×3 rectangle."""
-    route = Route(puzzle, grid, deadline, protect=protect)
+    route = Route(puzzle, grid, deadline, protect=protect, guided=guided)
     bound = grid.score_bound(puzzle.board) if upper_bound is None else upper_bound
     if route.score == bound:
         return route.solution(bound, "root bound", "construct")
@@ -310,11 +362,11 @@ def construct(puzzle, grid, deadline, *, axis=False, protect=0, upper_bound=None
         return route.solution(bound, "time limit", "construct")
 
 
-def macro(puzzle, grid, deadline, *, upper_bound=None, breadth=9, protect=None):
+def macro(puzzle, grid, deadline, *, upper_bound=None, breadth=9, protect=None, guided=0):
     """Pick profitable tile placements, allowing temporary losses inside macros."""
     if protect is None:
         protect = min(grid.k // 6, max(grid.costs) * 8 + 3)
-    route = Route(puzzle, grid, deadline, protect=protect)
+    route = Route(puzzle, grid, deadline, protect=protect, guided=guided)
     bound = grid.score_bound(puzzle.board) if upper_bound is None else upper_bound
     visited = set()
     stagnant = 0
@@ -341,7 +393,7 @@ def macro(puzzle, grid, deadline, *, upper_bound=None, breadth=9, protect=None):
                     if grid.tile_distance(tile, route.position[tile]) <= grid.k:
                         candidates.append(tile)
 
-            if grid.n <= 400:
+            if grid.n <= 400 or guided:
                 for tile in range(1, grid.n):
                     consider(tile)
             else:

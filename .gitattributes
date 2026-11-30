@@ -1,1 +1,3 @@
 benchmarks/reference/** -text
+fields/** -text whitespace=cr-at-eol
+records/proofs/**/*.log -text

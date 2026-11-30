@@ -1,32 +1,37 @@
 """Portfolio with a common objective, time budget and certificate semantics."""
 
 from dataclasses import replace
+from concurrent.futures import ProcessPoolExecutor
 import math
 from time import perf_counter
 
 from .bridge import bridge
+from .fusion import fuse
+from .goal_beam import goal_beam
 from .ida import ida
 from .macros import construct, macro
 from .problem import replay
+from .repair import repair
 from .search import Grid, Solution, beam, best_first, goal_reachable, initial_placed, linear
 
-METHODS = ("hybrid", "astar", "dijkstra", "weighted", "beam", "greedy", "macro", "construct", "bridge", "ida")
+METHODS = ("hybrid", "classic", "astar", "dijkstra", "weighted", "beam", "greedy",
+           "macro", "construct", "bridge", "ida", "guided", "economic", "goal-beam")
 
 
-def solve(puzzle, *, method="hybrid", seconds=3.0, width=72, max_nodes=170_000):
-    if puzzle.order is not None:
-        raise ValueError("solve requires an absent ORDER; use replay to check submitted moves")
-    if method not in METHODS:
-        raise ValueError(f"unknown method {method!r}")
-    if not math.isfinite(seconds) or seconds < 0 or width < 1 or max_nodes < 1:
-        raise ValueError("time must be finite and nonnegative; width and max_nodes must be positive")
+def _search(puzzle, method, deadline, width, max_nodes, variant, incumbent=()):
     started = perf_counter()
-    deadline = started + seconds
+    seconds = max(0, deadline - started)
     grid = Grid(puzzle)
     if min(grid.rows, grid.cols) == 1:
         return linear(puzzle, grid)
     bound = grid.score_bound(puzzle.board)
     base = Solution((), grid.k * initial_placed(puzzle.board), bound, "empty route", "stop")
+    if incumbent:
+        score = replay(puzzle, incumbent).score
+        if score > bound:
+            raise RuntimeError("incumbent exceeds score bound")
+        if score > base.score:
+            base = Solution(incumbent, score, bound, "verified incumbent", "incumbent")
     if base.optimal or perf_counter() >= deadline:
         return replace(base, reason="root bound" if base.optimal else "time limit")
     if grid.n <= 9:
@@ -55,6 +60,16 @@ def solve(puzzle, *, method="hybrid", seconds=3.0, width=72, max_nodes=170_000):
                 result = beam(puzzle, grid, stage_deadline, width=min(width, max(8, 36_000 // grid.n)))
         elif name == "ida":
             result = ida(puzzle, grid, stage_deadline)
+        elif name == "goal-beam" and grid.n <= 256:
+            result = goal_beam(puzzle, grid, stage_deadline, width=width, variant=variant)
+        elif name in ("guided", "goal-beam"):
+            result = construct(puzzle, grid, stage_deadline, upper_bound=bound,
+                               axis=bool(variant % 2), guided=1 + variant % 3)
+            result = replace(result, method="guided")
+        elif name == "economic":
+            result = macro(puzzle, grid, stage_deadline, upper_bound=bound,
+                           guided=1 + variant % 3, breadth=8 + variant % 9, protect=0)
+            result = replace(result, method="economic")
         elif name == "construct":
             result = construct(puzzle, grid, stage_deadline, upper_bound=bound, **options)
         else:
@@ -66,7 +81,7 @@ def solve(puzzle, *, method="hybrid", seconds=3.0, width=72, max_nodes=170_000):
             best = result
         reason = result.reason
 
-    if method != "hybrid":
+    if method != "classic":
         run(method, deadline)
     elif grid.n <= 9:
         run("astar", deadline)
@@ -104,3 +119,83 @@ def solve(puzzle, *, method="hybrid", seconds=3.0, width=72, max_nodes=170_000):
     if checked.score != best.score or checked.score > bound:
         raise RuntimeError("route or bound disagrees with independent replay")
     return replace(best, upper_bound=bound, reason=reason, expanded=expanded)
+
+
+def _quality(candidate):
+    return candidate.score, -len(candidate.order)
+
+
+def _portfolio(puzzle, deadline, width, max_nodes, variant, incumbent):
+    started = perf_counter()
+    seconds = max(0, deadline - started)
+    n = len(puzzle.board)
+    if n > 400 and max(puzzle.costs) == 0:
+        return _search(puzzle, "construct", deadline, width, max_nodes, variant, incumbent)
+    if n > 400 and variant == 0 and puzzle.k >= 2 * (puzzle.rows + puzzle.cols):
+        # Long constructive and macro runs keep accumulating placements. A
+        # restart halfway through is particularly costly at high reward.
+        return _search(puzzle, "classic", deadline, width, max_nodes, variant, incumbent)
+    # Keep the previous hybrid in the competition. Other lanes use different
+    # widths, border orders and target boards, even when starting from scratch.
+    primary = "classic" if variant % 4 == 0 else ("goal-beam" if n <= 256 else "economic")
+    best = _search(puzzle, primary, started + 0.56 * seconds, width, max_nodes, variant, incumbent)
+    bound, expanded = best.upper_bound, best.expanded
+    routes = [best.order] if best.order else []
+    if n > 400 and initial_placed(puzzle.board) < n // 4 and max(puzzle.costs):
+        steps = ("economic", "guided", "macro")
+    else:
+        steps = ("guided", "goal-beam" if n <= 256 else "economic", "guided")
+    for i, method in enumerate(steps):
+        if best.score == bound or perf_counter() >= deadline:
+            break
+        stop = min(deadline, perf_counter() + (deadline - perf_counter()) / (len(steps) - i + 0.4))
+        found = _search(puzzle, method, stop, width, max_nodes, variant+i, best.order)
+        expanded += found.expanded
+        bound = min(bound, found.upper_bound)
+        if found.order and found.order not in routes:
+            routes.append(found.order)
+        best = max((best, found), key=_quality)
+    if best.score < bound and perf_counter() < deadline:
+        if len(routes) > 1 and sum(map(len, routes)) * n <= 150_000:
+            order, _ = fuse(puzzle, routes)
+            found = replace(best, order=order, score=replay(puzzle, order).score, method="fusion")
+            best = max((best, found), key=_quality)
+        if 4 <= len(best.order) <= 500 and n <= 256 and perf_counter() < deadline:
+            order = repair(puzzle, best.order, seconds=deadline-perf_counter())
+            found = replace(best, order=order, score=replay(puzzle, order).score, method="repair")
+            best = max((best, found), key=_quality)
+    if replay(puzzle, best.order).score != best.score or best.score > bound:
+        raise RuntimeError("portfolio result disagrees with replay or proof")
+    return replace(best, upper_bound=bound, expanded=expanded,
+                   reason="bound matched" if best.score == bound else best.reason)
+
+
+def solve(puzzle, *, method="hybrid", seconds=3.0, width=72, max_nodes=170_000,
+          workers=1, seed=0, incumbent=()):
+    if puzzle.order is not None:
+        raise ValueError("solve requires an absent ORDER; use replay to check submitted moves")
+    if method not in METHODS:
+        raise ValueError(f"unknown method {method!r}")
+    if not math.isfinite(seconds) or seconds < 0 or width < 1 or max_nodes < 1:
+        raise ValueError("time must be finite and nonnegative; width and max_nodes must be positive")
+    if not 1 <= workers <= 32:
+        raise ValueError("workers must be in 1..32")
+    incumbent = tuple(incumbent)
+    if incumbent:
+        replay(puzzle, incumbent)
+    deadline = perf_counter() + seconds
+    if method != "hybrid" or len(puzzle.board) <= 9 or min(puzzle.rows, puzzle.cols) == 1:
+        return _search(puzzle, "classic" if method == "hybrid" else method, deadline,
+                       width, max_nodes, seed, incumbent)
+    if workers == 1 or not seconds:
+        return _portfolio(puzzle, deadline, width, max_nodes, seed, incumbent)
+    with ProcessPoolExecutor(max_workers=workers-1) as pool:
+        jobs = [pool.submit(_portfolio, puzzle, deadline, max(4, width * (2+i) // 3),
+                            max_nodes, seed+i, incumbent) for i in range(1, workers)]
+        candidates = [_portfolio(puzzle, deadline, width, max_nodes, seed, incumbent),
+                      *(job.result() for job in jobs)]
+    best = max(candidates, key=_quality)
+    upper = min(x.upper_bound for x in candidates)
+    if best.score > upper:
+        raise RuntimeError("worker results disagree on score bound")
+    return replace(best, upper_bound=upper, expanded=sum(x.expanded for x in candidates))
