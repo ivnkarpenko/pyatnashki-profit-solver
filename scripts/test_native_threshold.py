@@ -35,7 +35,7 @@ def main():
     exe=ap.parse_args().exe.resolve()
     rng=random.Random(58703)
     checks=0
-    for rows,cols in [(2,2),(2,3),(3,2),(1,6)]:
+    for rows,cols in [(2,2),(2,3),(3,2),(1,6),(1,65),(65,1)]:
         for k in range(12):
             b=list(range(rows*cols));rng.shuffle(b);b=tuple(b)
             costs=tuple(rng.randint(1,4) for _ in range(4))

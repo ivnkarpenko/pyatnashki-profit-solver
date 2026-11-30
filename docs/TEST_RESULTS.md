@@ -124,3 +124,49 @@ git diff --check
 - `free-before` — исходник. `free-after` — пробный лимит поиска одной фишки по числу свободных клеток, результат совпал с базой на 4/4. `free-pair` — итоговый поиск пары, прирост на двух полях, совпадение на двух.
 - На свежих seed верхняя граница достигнута в 4/4 случаях обеими версиями. Для пяти серий 20/20 маршрутов прошли проигрывание. Ошибок 0. Прирост на проблемных полях составил 3360 и 3040 при совпадающем верхнем пределе. [Метрики и хеши входов](experiments/construct-free-2026-11-30.csv).
 - 16/16 тестов Python за 2,456 с, 15/15 сохранённых маршрутов, проверка diff успешна. Контрольная сумма F = 23 249, верхняя граница суммы 23 323, доказано 14/15. Для платных полей проверка намечена в [TASK-04](BACKLOG.md#task-04--сравнить-восстановление-борта-на-платных-полях).
+
+## TEST-20261130-08 — конструктор на платных полях
+
+2026-11-30, `session-211`, ветка `codex/session-handover`. Сравнение двух сохранённых версий `59fc7d1` и `debfdd8`, macOS arm64, Python 3.14.7. Один процесс решателя, 0,6 с на поле. Ожидались законные маршруты и отсутствие потерь F на этой выборке.
+
+```sh
+python3 runs/session-211/baseline/scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 5 7 8 9 10 11 15 17 18 20 --seconds 0.6 --methods construct --out runs/session-211/weighted-base
+python3 scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 5 7 8 9 10 11 15 17 18 20 --seconds 0.6 --methods construct --out runs/session-211/weighted-pair
+```
+
+80/80 маршрутов прошли проигрывание, ошибок 0. В 7 случаях F вырос, в 33 совпал. Общий прирост 4832. Все семь улучшений пришлись на поля, где исходник остановился на блокировке борта. На двух полях 20×30 прирост составил 1661 и 1534. Нужен отдельный замер гипотезы о потерях при коротком бюджете всего гибрида. [Результаты по полям](experiments/construct-weighted-2026-11-30.csv).
+
+## TEST-20261130-09 — ускорение точного ядра
+
+2026-11-30, `session-211`, ветка `codex/session-handover`, база `debfdd8`, новые исходники C в рабочем дереве. macOS arm64, Apple Clang 21.0.0, Python 3.14.7. Ожидался идентичный поиск с меньшим временем. Точный поиск в другой копии репозитория выполнялся параллельно, поэтому абсолютные времена относятся к этой машине и нагрузке.
+
+```sh
+cc -O3 scripts/native/threshold.c -o runs/session-211/base-threshold
+cc -O3 runs/session-211/fast-threshold.c -o runs/session-211/fast-threshold
+cc -O3 runs/session-211/bit-threshold.c -o runs/session-211/bit-threshold
+python3 scripts/test_native_threshold.py runs/session-211/base-threshold
+python3 scripts/test_native_threshold.py runs/session-211/fast-threshold
+python3 scripts/test_native_threshold.py runs/session-211/bit-threshold
+PYTHONPATH=src python3 runs/session-211/time_threshold.py
+PYTHONPATH=src python3 runs/session-211/time_bit.py
+cc -O3 -Wall -Wextra -Werror scripts/native/threshold.c -o runs/session-211/final-threshold
+python3 scripts/test_native_threshold.py runs/session-211/base-threshold
+python3 scripts/test_native_threshold.py runs/session-211/final-threshold
+python3 -m unittest discover -s tests -v
+git diff --check
+```
+
+Первую команду выполняли до смены исходника, `fast-threshold.c` содержал только готовые индексы, `bit-threshold.c` совпадает с публикуемым исходником по коду. В первых трёх запусках проверки Дейкстрой по 96/96. После расширения на линии 1×65 и 65×1 обе основные версии прошли 144/144. Тесты Python прошли 16/16 за 2,342 с. Ошибок и предупреждений при финальной сборке 0.
+
+Для воспроизведения замера соберите исходник из `debfdd8` и текущий коммит с `cc -O3`. Возьмите `fields/ref10.txt`, преобразуйте префикс через `directions_to_order` и проиграйте его. В `threshold --decision` подайте через пробел размеры, порог минус цена префикса, лимит 30, цены UDLR, полученную доску и цель `1..99,0`. Выполните по три запуска каждого варианта на ветвь с чередованием порядка. Все 72 запуска двух серий завершили ветви с кодом `-1` и совпавшим счётчиком.
+
+| Префикс | Порог | Посещений | Медиана базы, с | Медиана нового ядра, с |
+| --- | ---: | ---: | ---: | ---: |
+| RDL | 206 | 14258431 | 1,901 | 1,587 |
+| LDDD | 207 | 4490218 | 0,599 | 0,568 |
+| LDDL | 207 | 3754225 | 0,481 | 0,439 |
+| RDDD | 206 | 3048862 | 0,353 | 0,351 |
+| RDDL | 207 | 41004094 | 5,054 | 4,121 |
+| LDLU | 208 | 6604919 | 0,873 | 0,743 |
+
+Сумма медиан уменьшилась на 15,7% в итоговой серии. Версия только с индексами дала выигрыш на четырёх ветвях из шести. Локальные таймеры `time_threshold.py` и `time_bit.py` не требуются для продолжения доказательства.

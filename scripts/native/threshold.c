@@ -10,6 +10,7 @@
 enum { MAXCELLS=100, MAXPATH=500, SLOTS=1<<19 };
 static int rows, cols, n, price[4], neighbor[MAXCELLS][4], target[MAXCELLS];
 static int dist[MAXCELLS][MAXCELLS], line_penalty[2*MAXCELLS];
+static int cell_line[2][MAXCELLS], goal_line[2][MAXCELLS];
 static unsigned char board[MAXCELLS], goal[MAXCELLS], path[MAXPATH+1];
 static uint64_t salt[MAXCELLS][MAXCELLS], nodes;
 static unsigned char *cache, *used;
@@ -24,13 +25,28 @@ static uint64_t mix(uint64_t x) {
 }
 static int conflicts(int axis, int line) {
     int tails[MAXCELLS], size=0, count=0;
+    int stride=axis?cols:1;
+    int first=axis?line:line*cols;
     int steps=axis?rows:cols;
-    for (int j=0;j<steps;j++) {
-        int cell=axis?j*cols+line:line*cols+j, t=board[cell];
-        if (!t) continue;
-        int g=target[t];
-        if ((axis?g%cols:g/cols)!=line) continue;
-        int val=axis?g/cols:g%cols, k=size;
+    int end=first+steps*stride;
+    if (steps<=64) {
+        uint64_t tails_mask=0;
+        for (int cell=first;cell<end;cell+=stride) {
+            int tile=board[cell];
+            if (!tile || goal_line[axis][tile]!=line) continue;
+            uint64_t bit=UINT64_C(1)<<goal_line[!axis][tile];
+            // Replace the smallest tail at or above this rank. Replacing a
+            // tail leaves the LIS length unchanged, so one tile must depart.
+            uint64_t higher=tails_mask & -bit;
+            tails_mask=(tails_mask ^ (higher & -higher)) | bit;
+            count+=higher!=0;
+        }
+        return count*(axis?price[2]+price[3]:price[0]+price[1]);
+    }
+    for (int cell=first;cell<end;cell+=stride) {
+        int t=board[cell];
+        if (!t || goal_line[axis][t]!=line) continue;
+        int val=goal_line[!axis][t], k=size;
         while (k && tails[k-1]>=val) --k;
         tails[k]=val;
         if (k==size) size++;
@@ -52,12 +68,11 @@ static int visit(int blank,int prev,int g,int h,int md,int bound,int depth,uint6
         if (s<0 || s==prev) continue;
         int t=board[s], delta=dist[t][blank]-dist[t][s], ng=g+price[d];
         if ((delta>0)!=pass || ng+md+delta>bound) continue;
-        int ax=d>=2, oldline=ax?s%cols:s/cols, newline=ax?blank%cols:blank/cols;
-        int goal_line=ax?target[t]%cols:target[t]/cols;
-        int changed=goal_line==oldline || goal_line==newline;
-        int line=goal_line+(ax?rows:0), before=line_penalty[line], nh=h+delta;
+        int ax=d>=2, tile_line=goal_line[ax][t];
+        int changed=tile_line==cell_line[ax][s] || tile_line==cell_line[ax][blank];
+        int line=tile_line+(ax?rows:0), before=line_penalty[line], nh=h+delta;
         board[blank]=(unsigned char)t; board[s]=0;
-        if(changed) { line_penalty[line]=conflicts(ax,goal_line); nh+=line_penalty[line]-before; }
+        if(changed) { line_penalty[line]=conflicts(ax,tile_line); nh+=line_penalty[line]-before; }
         path[depth]=(unsigned char)d;
         int res=visit(s,blank,ng,nh,md+delta,bound,depth+1,
                       key^salt[t][s]^salt[t][blank]);
@@ -81,6 +96,8 @@ int main(int argc,char **argv) {
     int blank=0,md=0; uint64_t key=0;
     for(int i=0;i<n;i++) {
         int r=i/cols,c=i%cols;
+        cell_line[0][i]=r; cell_line[1][i]=c;
+        goal_line[0][i]=target[i]/cols; goal_line[1][i]=target[i]%cols;
         neighbor[i][0]=r+1<rows?i+cols:-1; neighbor[i][1]=r?i-cols:-1;
         neighbor[i][2]=c+1<cols?i+1:-1; neighbor[i][3]=c?i-1:-1;
         for(int t=1;t<n;t++) {
