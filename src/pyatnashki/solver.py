@@ -18,7 +18,7 @@ METHODS = ("hybrid", "classic", "astar", "dijkstra", "weighted", "beam", "greedy
            "macro", "construct", "bridge", "ida", "guided", "economic", "goal-beam")
 
 
-def _search(puzzle, method, deadline, width, max_nodes, variant, incumbent=()):
+def _search(puzzle, method, deadline, width, max_nodes, variant, incumbent=(), *, detours=True):
     started = perf_counter()
     seconds = max(0, deadline - started)
     grid = Grid(puzzle)
@@ -71,9 +71,11 @@ def _search(puzzle, method, deadline, width, max_nodes, variant, incumbent=()):
                            guided=1 + variant % 3, breadth=8 + variant % 9, protect=0)
             result = replace(result, method="economic")
         elif name == "construct":
-            result = construct(puzzle, grid, stage_deadline, upper_bound=bound, **options)
+            result = construct(puzzle, grid, stage_deadline, upper_bound=bound,
+                               detours=detours, **options)
         else:
-            result = macro(puzzle, grid, stage_deadline, upper_bound=bound, **options)
+            result = macro(puzzle, grid, stage_deadline, upper_bound=bound,
+                           detours=detours, **options)
         expanded += result.expanded
         if result.upper_bound is not None:
             bound = min(bound, result.upper_bound)
@@ -134,7 +136,17 @@ def _portfolio(puzzle, deadline, width, max_nodes, variant, incumbent):
     if n > 400 and variant == 0 and puzzle.k >= 2 * (puzzle.rows + puzzle.cols):
         # Long constructive and macro runs keep accumulating placements. A
         # restart halfway through is particularly costly at high reward.
-        return _search(puzzle, "classic", deadline, width, max_nodes, variant, incumbent)
+        best = _search(puzzle, "classic", deadline, width, max_nodes, variant, incumbent)
+        if (best.optimal or perf_counter() >= deadline
+                or initial_placed(puzzle.board) < (n - 1) // 2):
+            return best
+        # The fast blank detour changes which nearby tiles are moved. Where
+        # placements are already common, try the A* tie order with spare time.
+        alternative = _search(puzzle, "classic", deadline, width, max_nodes, variant,
+                              best.order, detours=False)
+        return replace(max((best, alternative), key=_quality),
+                       upper_bound=min(best.upper_bound, alternative.upper_bound),
+                       expanded=best.expanded + alternative.expanded)
     # Keep the previous hybrid in the competition. Other lanes use different
     # widths, border orders and target boards, even when starting from scratch.
     primary = "classic" if variant % 4 == 0 else ("goal-beam" if n <= 256 else "economic")

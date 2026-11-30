@@ -44,6 +44,24 @@ def all_profits(rows, cols, k, costs):
 
 
 class PortfolioTests(unittest.TestCase):
+    def test_hybrid_tries_a_star_blank_walk_when_time_remains(self):
+        rows, cols = 20, 30
+        board = [*range(1, rows * cols), 0]
+        rng = Random(307015)
+        blank, previous = len(board) - 1, -1
+        for _ in range(700):
+            r, c = divmod(blank, cols)
+            choices = [(r + dr) * cols + c + dc for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                       if 0 <= r + dr < rows and 0 <= c + dc < cols]
+            source = rng.choice([i for i in choices if i != previous])
+            board[blank], board[source] = board[source], 0
+            previous, blank = blank, source
+        p = Puzzle(rows, cols, tuple(board))
+        found = solve(p, seconds=2)
+        checked = replay(p, found.order)
+        self.assertEqual(checked.score, found.score)
+        self.assertGreaterEqual(checked.score, 53_646)
+
     def test_every_2_by_3_permutation(self):
         for rows, cols in ((2,3),(3,2)):
             for k,costs in ((17,(1,1,1,1)),(7,(0,4,3,1)),(100,(0,0,0,0)),(3,(9,1,0,6))):

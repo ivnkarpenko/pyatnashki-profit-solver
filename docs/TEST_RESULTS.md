@@ -170,3 +170,28 @@ git diff --check
 | LDLU | 208 | 6604919 | 0,873 | 0,743 |
 
 Сумма медиан уменьшилась на 15,7% в итоговой серии. Версия только с индексами дала выигрыш на четырёх ветвях из шести. Локальные таймеры `time_threshold.py` и `time_bit.py` не требуются для продолжения доказательства.
+
+## TEST-20261130-10 — короткие прогоны гибрида на полях 20x30
+
+2026-11-30, `session-211`, ветка `codex/session-handover`, база `ffca196`, кандидат в рабочем дереве. macOS arm64, Python 3.14.7, один процесс поиска, 1 с на поле. Для чистых экспортов использовался `git archive <SHA> src scripts solver.py`. В таблице журнала им соответствуют `historical` (`f9ce2f6`), `baseline` (`59fc7d1`) и `pre-detour` (`ffca196`).
+
+```sh
+python3 runs/session-211/baseline/scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 15 --seconds 1 --methods hybrid --out runs/session-211/walk-base
+python3 scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 15 --seconds 1 --methods hybrid --out runs/session-211/walk-new
+python3 scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 15 --seconds 1 --methods hybrid --out runs/session-211/walk-new-r2
+python3 runs/session-211/baseline/scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 15 --seconds 1 --methods hybrid --out runs/session-211/walk-base-r2
+python3 runs/session-211/historical/scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 15 --seconds 1 --methods hybrid --out runs/session-211/historical-walk
+python3 runs/session-211/historical/scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 15 --seconds 1 --methods hybrid --out runs/session-211/historical-walk-r2
+PYTHONPATH=scripts python3 runs/session-211/compare_detour.py
+python3 scripts/benchmark.py --split holdout --seeds 211 307 401 503 --cases 15 --seconds 1 --methods hybrid --out runs/session-211/walk-both
+python3 runs/session-211/baseline/scripts/benchmark.py --split holdout --seeds 73 137 617 1009 1223 1459 2027 2731 --cases 15 20 --seconds 1 --methods hybrid --out runs/session-211/walk-holdout-base
+python3 runs/session-211/pre-detour/scripts/benchmark.py --split holdout --seeds 73 137 617 1009 1223 1459 2027 2731 --cases 15 20 --seconds 1 --methods hybrid --out runs/session-211/walk-holdout-pre-detour
+python3 scripts/benchmark.py --split holdout --seeds 73 137 617 1009 1223 1459 2027 2731 --cases 15 20 --seconds 1 --methods hybrid --out runs/session-211/walk-holdout-both
+python3 -m unittest discover -s tests -v
+python3 scripts/records.py verify
+git diff --check
+```
+
+- Первые шесть замеров выполнены до добавления второго варианта. По два повтора одной версии дали идентичный F на всех четырёх полях. В текущей после исправления борта версии `ffca196` три случая уступали `f9ce2f6`, хотя поиск заканчивался до лимита. Подмена только `Route.walk` методом из исторической версии дала 3 улучшения и 1 потерю.
+- Кандидат сравнивает два способа. Из 20 полей по отношению к `ffca196` лучше 9, равны 11, суммарный прирост 6562. По отношению к `f9ce2f6` четыре исходных случая дали два совпадения и два улучшения. Верхние границы на сравниваемых полях совпали. В бенчмарках 76/76 маршрутов проиграны, ошибок 0. [Метрики](experiments/hybrid-detours-2026-11-30.csv).
+- 17/17 тестов Python за 3,130 с, 15/15 сохранённых маршрутов, проверка diff успешна. Контрольная сумма F = 23 249, граница 23 323, доказано 14/15. Следующий класс для сравнения указан в [TASK-02](BACKLOG.md#task-02--проверить-регрессии-портфеля).

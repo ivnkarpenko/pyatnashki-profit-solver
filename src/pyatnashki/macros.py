@@ -12,11 +12,12 @@ class OutOfTime(Exception):
 
 
 class Route:
-    def __init__(self, puzzle, grid, deadline, *, protect=0, guided=0):
+    def __init__(self, puzzle, grid, deadline, *, protect=0, guided=0, detours=True):
         self.grid = grid
         self.deadline = deadline
         self.protect = protect
         self.guided = guided
+        self.detours = detours
         self.board = list(puzzle.board)
         self.position = [0] * grid.n
         for cell, tile in enumerate(self.board):
@@ -93,7 +94,7 @@ class Route:
         grid = self.grid
         direct = [trail for axis in (True, False)
                   if (trail := self.straight(start, end, forbidden, axis)) is not None]
-        if blank and not direct:
+        if self.detours and blank and not direct:
             # Most pushes along a line require walking around the tile.
             # Try both sides before invoking a grid-wide shortest-path search.
             r, c = grid.coordinates[start]
@@ -258,9 +259,10 @@ class Route:
             self.step(cell, remember=remember)
 
 
-def construct(puzzle, grid, deadline, *, axis=False, protect=0, upper_bound=None, guided=0):
+def construct(puzzle, grid, deadline, *, axis=False, protect=0, upper_bound=None,
+              guided=0, detours=True):
     """Fix one border at a time and plan the last pair in a 2×3 rectangle."""
-    route = Route(puzzle, grid, deadline, protect=protect, guided=guided)
+    route = Route(puzzle, grid, deadline, protect=protect, guided=guided, detours=detours)
     bound = grid.score_bound(puzzle.board) if upper_bound is None else upper_bound
     if route.score == bound:
         return route.solution(bound, "root bound", "construct")
@@ -366,11 +368,12 @@ def construct(puzzle, grid, deadline, *, axis=False, protect=0, upper_bound=None
         return route.solution(bound, "time limit", "construct")
 
 
-def macro(puzzle, grid, deadline, *, upper_bound=None, breadth=9, protect=None, guided=0):
+def macro(puzzle, grid, deadline, *, upper_bound=None, breadth=9, protect=None,
+          guided=0, detours=True):
     """Pick profitable tile placements, allowing temporary losses inside macros."""
     if protect is None:
         protect = min(grid.k // 6, max(grid.costs) * 8 + 3)
-    route = Route(puzzle, grid, deadline, protect=protect, guided=guided)
+    route = Route(puzzle, grid, deadline, protect=protect, guided=guided, detours=detours)
     bound = grid.score_bound(puzzle.board) if upper_bound is None else upper_bound
     visited = set()
     stagnant = 0
