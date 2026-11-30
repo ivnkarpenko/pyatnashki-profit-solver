@@ -1,0 +1,9 @@
+DATA
+SIZE 2 2
+= 3
+2 1
+/
+SCORE
+100 /
+COST
+1 1 1 1 /

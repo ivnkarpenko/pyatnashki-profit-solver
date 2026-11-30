@@ -1,0 +1,1 @@
+{"input_sha256": "0481ee98996aa7356ab5df0f278077d6dd33ebe1c077e5a4785ac0436e9f16b9", "floor": 210, "pending": ["DDD", "DDL", "DDR", "DLU", "DLD", "DLL", "DRU", "DRD", "LDD", "LDL", "LDR", "LLD", "LLL", "RDD", "RDL"], "resolved": 233, "nodes": 3522826833, "elapsed": 486.90562689999933, "witness": null, "completed": [209]}

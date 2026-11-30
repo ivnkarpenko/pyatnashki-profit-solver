@@ -1,0 +1,28 @@
+{
+  "input_sha256": "044a2010f4a00df15f2eb70a863f81953eddab3a8bd4aa3997a8c8b5a513e750",
+  "source_sha256": "077336804103292a705e99e0a62e697f9b4f5097961f8a0d124b8f8503aeb661",
+  "exe_sha256": "de8d9fa720b5cba7d94335dc89e9362f4d50cb9ff505832cc2ba20eccc5da2b5",
+  "platform": "Windows-11-10.0.26100-SP0",
+  "seconds": 330,
+  "runs": [
+    {
+      "reverse": false,
+      "full_cost_floor": 99,
+      "nodes": 720224282,
+      "log": "50_front.log",
+      "request_sha256": "4bb9240f23024118b98ac963288b504763c8cb1f21e0f0e161a65342377b889e",
+      "log_sha256": "32aefa04c0295117eeb75a44a315c59ae8a1439c125dcdee14268aadfa137437"
+    },
+    {
+      "reverse": true,
+      "full_cost_floor": 99,
+      "nodes": 335109574,
+      "log": "50_back.log",
+      "request_sha256": "ab4eed668d1f5902ea3046ff7b1a5d4bfaeae114669e41bb222c48fcaa4599bd",
+      "log_sha256": "d96caf678f5e9f08a8e03935aaf1448ab9780a872a30cc8a37fb6ea71c0791cc"
+    }
+  ],
+  "partial_bound": 2228,
+  "full_cost_floor": 99,
+  "upper_bound": 2301
+}

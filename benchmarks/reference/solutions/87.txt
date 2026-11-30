@@ -1,0 +1,41 @@
+DATA
+SIZE 3 3
+5 7 =
+2 1 4
+6 3 8
+/
+SCORE
+100 /
+COST
+1 1 1 1 /
+ORDER
+4 U
+8 U
+3 R
+1 D
+7 D
+5 R
+2 U
+7 L
+1 U
+6 R
+7 D
+1 L
+8 L
+3 U
+6 R
+8 D
+5 D
+4 L
+3 U
+5 R
+4 D
+2 R
+1 U
+4 L
+5 L
+6 U
+/
+-- F = 774, P = 8, cost = 26, moves = 26
+-- OPTIMALITY PROVEN
+-- UPPER_BOUND 774

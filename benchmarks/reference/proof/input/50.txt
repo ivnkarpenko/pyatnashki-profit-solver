@@ -1,0 +1,97 @@
+DATA
+SIZE 5 5
+= 6 10 23 9
+7 1 11 4 3
+18 2 24 17 12
+14 19 22 8 5
+16 15 21 13 20
+/
+SCORE
+100 /
+COST
+2 1 1 1 /
+ORDER
+6 L
+1 U
+7 R
+18 U
+2 L
+19 U
+15 U
+21 L
+22 D
+15 R
+19 D
+24 L
+11 D
+4 L
+23 D
+10 R
+4 U
+23 L
+3 L
+12 U
+5 U
+8 R
+15 R
+19 R
+24 D
+11 L
+23 D
+7 R
+18 R
+2 U
+11 L
+18 D
+2 R
+6 D
+1 L
+2 U
+7 L
+3 L
+12 L
+5 U
+8 U
+15 R
+19 R
+24 R
+14 R
+16 U
+21 L
+22 L
+24 D
+23 D
+17 L
+8 L
+15 U
+19 R
+13 U
+24 R
+23 D
+14 R
+18 D
+17 L
+8 L
+12 D
+10 D
+9 L
+5 U
+10 R
+9 D
+4 R
+3 U
+8 U
+12 L
+13 U
+14 R
+18 R
+17 D
+12 L
+13 L
+14 U
+19 L
+20 U
+/
+-- F = 2300, P = 24, cost = 100, moves = 80
+-- OPTIMALITY NOT_CLAIMED
+-- UPPER_BOUND 2307

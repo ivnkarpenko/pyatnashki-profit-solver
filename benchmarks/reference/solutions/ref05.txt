@@ -1,0 +1,36 @@
+DATA
+SIZE 2 4
+4 1 = 2
+3 5 6 7
+/
+SCORE
+100 /
+COST
+1 1 2 2 /
+ORDER
+2 L
+7 U
+6 R
+5 R
+1 D
+4 R
+3 U
+1 L
+5 L
+2 D
+4 R
+3 R
+1 U
+5 L
+2 L
+6 L
+7 D
+4 R
+3 R
+2 U
+6 L
+7 L
+/
+-- F = 663, P = 7, cost = 37, moves = 22
+-- OPTIMALITY PROVEN
+-- UPPER_BOUND 663

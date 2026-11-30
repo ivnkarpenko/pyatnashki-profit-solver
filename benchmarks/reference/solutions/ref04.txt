@@ -1,0 +1,37 @@
+DATA
+SIZE 3 3
+3 5 6
+2 7 8
+= 4 1
+/
+SCORE
+100 /
+COST
+3 1 1 1 /
+ORDER
+4 L
+1 L
+8 D
+6 D
+5 R
+3 R
+2 U
+7 L
+1 U
+4 R
+7 D
+1 L
+4 U
+8 L
+6 D
+5 D
+3 R
+2 R
+1 U
+4 L
+5 L
+6 U
+/
+-- F = 768, P = 8, cost = 32, moves = 22
+-- OPTIMALITY PROVEN
+-- UPPER_BOUND 768
